@@ -1,0 +1,12 @@
+node_modules/
+dist/
+
+# Secrets: never upload these
+.env
+.env.*
+!.env.example
+*.pem
+
+*.log
+.DS_Store
+Thumbs.db
