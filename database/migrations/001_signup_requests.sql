@@ -1,4 +1,4 @@
--- Adds student sign-up requests to an existing PageFlow database.
+-- Adds sign-up requests to an existing PageFlow database.
 -- Safe to run more than once; it does not change or delete existing data.
 CREATE TABLE IF NOT EXISTS signup_requests (
   request_id     INT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS signup_requests (
   email          VARCHAR(190) NOT NULL,
   phone          VARCHAR(20)  NOT NULL,
   password_hash  VARCHAR(100) NOT NULL,
+  requested_role ENUM('STUDENT','STAFF') NOT NULL DEFAULT 'STUDENT',
   requested_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (request_id),
   CONSTRAINT uq_signup_email UNIQUE (email),

@@ -77,7 +77,7 @@ function BookForm({ book, lookups, onClose, onSaved }) {
 }
 
 export default function Books() {
-  const { isLibrarian } = useAuth();
+  const { canManage } = useAuth();
   const { toast, confirm } = useFeedback();
   const [filters, setFilters] = useState({ term: '', field: 'q', category: '', availability: '', sort: 'title' });
   const [page, setPage] = useState(1);
@@ -106,8 +106,8 @@ export default function Books() {
 
   return (
     <>
-      <PageHeader title={isLibrarian ? 'Book management' : 'Catalogue'} subtitle="Search by title, author, ISBN or category.">
-        {isLibrarian && <button className="btn primary" onClick={() => setEditing({})}><Icon name="plus" size={16} />Add book</button>}
+      <PageHeader title={canManage ? 'Book management' : 'Catalogue'} subtitle="Search by title, author, ISBN or category.">
+        {canManage && <button className="btn primary" onClick={() => setEditing({})}><Icon name="plus" size={16} />Add book</button>}
       </PageHeader>
       <section className="card">
         <div className="toolbar">
@@ -132,7 +132,7 @@ export default function Books() {
           <>
             <div className={`table-wrap${loading ? ' loading' : ''}`}>
               <table>
-                <thead><tr><th>ID</th><th>Title / Author</th><th>ISBN</th><th>Publisher</th><th>Category</th><th>Year</th><th>Available / Total</th>{isLibrarian && <th><span className="sr-only">Actions</span></th>}</tr></thead>
+                <thead><tr><th>ID</th><th>Title / Author</th><th>ISBN</th><th>Publisher</th><th>Category</th><th>Year</th><th>Available / Total</th>{canManage && <th><span className="sr-only">Actions</span></th>}</tr></thead>
                 <tbody>
                   {data.rows.map((b) => (
                     <tr key={b.book_id}>
@@ -143,7 +143,7 @@ export default function Books() {
                       <td><span className="badge">{b.category_name}</span></td>
                       <td>{b.publication_year}</td>
                       <td><span className={`badge ${b.available_copies ? 'good' : 'bad'}`}>{b.available_copies} / {b.total_copies}</span></td>
-                      {isLibrarian && (
+                      {canManage && (
                         <td className="row-actions">
                           <button className="btn small ghost" onClick={() => setEditing(b)}>Edit</button>
                           <button className="btn small ghost danger-text" onClick={() => remove(b)}>Delete</button>

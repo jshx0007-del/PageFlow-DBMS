@@ -33,4 +33,11 @@ function librarianOnly(req, res, next) {
   next();
 }
 
-module.exports = { sign, authenticate, librarianOnly };
+function staffOrLibrarian(req, res, next) {
+  if (req.user.role !== 'LIBRARIAN' && req.user.role !== 'STAFF') {
+    throw new HttpError(403, 'Only library staff or librarians can do this.');
+  }
+  next();
+}
+
+module.exports = { sign, authenticate, librarianOnly, staffOrLibrarian };

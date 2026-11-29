@@ -23,7 +23,7 @@ const TitleTick = ({ x, y, payload }) => (
 
 export default function Dashboard() {
   const { data, error, loading, reload } = useApi('/dashboard');
-  const { isLibrarian } = useAuth();
+  const { canManage } = useAuth();
   const [asTable, setAsTable] = useState(false);
 
   // "Live": refresh every 30 seconds while the tab is visible, and when it regains focus.
@@ -41,7 +41,7 @@ export default function Dashboard() {
     ['Available', stats.available_books, 'copies on the shelf'],
     ['Borrowed', stats.borrowed_books, 'copies on loan'],
     ['Members', stats.total_members, 'registered'],
-    ['Overdue', stats.overdue_books, stats.overdue_books ? 'loans past due' : 'nothing past due', stats.overdue_books ? 'warn' : '', isLibrarian ? '/circulation?status=overdue' : null],
+    ['Overdue', stats.overdue_books, stats.overdue_books ? 'loans past due' : 'nothing past due', stats.overdue_books ? 'warn' : '', canManage ? '/circulation?status=overdue' : null],
   ];
 
   return (
@@ -126,7 +126,7 @@ export default function Dashboard() {
         </section>
 
         <section className="card">
-          <h2>{isLibrarian ? 'Recent transactions' : 'Your recent transactions'}</h2>
+          <h2>{canManage ? 'Recent transactions' : 'Your recent transactions'}</h2>
           <p className="muted">Latest issues and returns</p>
           {recent.length === 0 ? <p className="empty">No transactions yet.</p> : (
             <ul className="activity">

@@ -84,14 +84,15 @@ Express serves the built React app, so one web service plus one MySQL database i
 
 ## Roles
 
-| Capability | Librarian | Student |
-|---|:--:|:--:|
-| Dashboard totals and charts | ✓ | ✓ (own transactions only) |
-| Browse books | ✓ | ✓ |
-| Change books, manage members, issue and return | ✓ | – |
-| Own borrowing history | – | ✓ |
-| ER diagram and table structure | ✓ | ✓ |
-| Sample rows and SQL Playground | six library tables (explorer also shows `users`, hashes hidden) | catalogue tables only |
+| Capability | Librarian | Staff | Student |
+|---|:--:|:--:|:--:|
+| Dashboard totals and charts | ✓ | ✓ | ✓ (own transactions only) |
+| Browse books | ✓ | ✓ | ✓ |
+| Change books, manage members, approve sign-ups, issue and return | ✓ | ✓ | – |
+| Manage staff accounts | ✓ | – | – |
+| Own borrowing history | – | – | ✓ |
+| ER diagram and table structure | ✓ | ✓ | ✓ |
+| Sample rows and SQL Playground | six library tables (explorer also shows `users`, hashes hidden) | six library tables (explorer also shows `users`, hashes hidden) | catalogue tables only |
 
 Permissions are enforced by the API. In the playground, MySQL grants enforce them as well.
 

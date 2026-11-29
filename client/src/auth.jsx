@@ -32,8 +32,12 @@ export function AuthProvider({ children }) {
     setUser(data.user);
   };
 
+  const isLibrarian = user?.role === 'LIBRARIAN';
+  const isStaff = user?.role === 'STAFF';
+  const canManage = isLibrarian || isStaff;
+
   return (
-    <AuthContext.Provider value={{ user, ready, signIn, signOut: leave, signedOut, isLibrarian: user?.role === 'LIBRARIAN' }}>
+    <AuthContext.Provider value={{ user, ready, signIn, signOut: leave, signedOut, isLibrarian, isStaff, canManage }}>
       {children}
     </AuthContext.Provider>
   );

@@ -265,3 +265,59 @@ test('read-only MySQL accounts cannot write even without the app guard', async (
   }
   await ro.end();
 });
+
+test('staff role permissions and librarian staff management', async () => {
+  // Student cannot access /staff
+  assert.equal((await S('GET', '/staff')).status, 403);
+  assert.equal((await S('POST', '/staff', { username: `staff.${stamp}`, password: 'Sturdy-pass-1' })).status, 403);
+
+  // Librarian creates a staff account
+  const username = `staff.${stamp}`;
+  const created = await L('POST', '/staff', { username, password: 'Sturdy-pass-1' });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  assert.equal(created.body.role, 'STAFF');
+  assert.equal(created.body.password_hash, undefined);
+  const staffId = created.body.user_id;
+
+  // Duplicate username is rejected
+  assert.equal((await L('POST', '/staff', { username, password: 'Sturdy-pass-1' })).status, 409);
+
+  // Staff can sign in
+  const loginRes = await api('POST', '/auth/login', { body: { username, password: 'Sturdy-pass-1' } });
+  assert.equal(loginRes.status, 200);
+  const staffToken = loginRes.body.token;
+  const ST = (method, path, body) => api(method, path, { token: staffToken, body });
+
+  // Staff cannot manage staff accounts
+  assert.equal((await ST('GET', '/staff')).status, 403);
+  assert.equal((await ST('POST', '/staff', { username: `staff2.${stamp}`, password: 'Sturdy-pass-1' })).status, 403);
+  assert.equal((await ST('DELETE', `/staff/${staffId}`)).status, 403);
+
+  // Staff can handle inventory (books), members/student logins, sign-ups, and loans
+  const staffBook = await ST('POST', '/books', bookData({ total_copies: 2 }));
+  assert.equal(staffBook.status, 201, JSON.stringify(staffBook.body));
+  made.books.push(staffBook.body.book_id);
+
+  const staffMember = await ST('POST', '/members', {
+    full_name: 'Staff Created Student',
+    email: `staffstu${stamp}@example.edu`,
+    phone: '+91 9000011111',
+    membership_type: 'STUDENT',
+    password: 'Sturdy-pass-1',
+  });
+  assert.equal(staffMember.status, 201, JSON.stringify(staffMember.body));
+  made.members.push(staffMember.body.member_id);
+
+  const issued = await ST('POST', '/loans/issue', { book_id: staffBook.body.book_id, member_id: staffMember.body.member_id });
+  assert.equal(issued.status, 201, JSON.stringify(issued.body));
+  const returned = await ST('POST', `/loans/${issued.body.borrow_id}/return`);
+  assert.equal(returned.status, 200);
+  assert.equal((await ST('GET', '/signups')).status, 200);
+
+  // Librarian updates staff password and then removes staff account
+  const updated = await L('PUT', `/staff/${staffId}`, { username, password: 'Sturdy-pass-2' });
+  assert.equal(updated.status, 200);
+  assert.equal((await api('POST', '/auth/login', { body: { username, password: 'Sturdy-pass-2' } })).status, 200);
+  assert.equal((await L('DELETE', `/staff/${staffId}`)).status, 204);
+  assert.equal((await ST('GET', '/books')).status, 401);
+});

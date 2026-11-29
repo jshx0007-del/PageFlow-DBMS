@@ -1,7 +1,7 @@
 const router = require('express').Router();
 const bcrypt = require('bcryptjs');
 const { query, withTransaction } = require('../db');
-const { librarianOnly } = require('../middleware/auth');
+const { staffOrLibrarian } = require('../middleware/auth');
 const { HttpError } = require('../utils/http');
 const { parseMember, toId, likeTerm, paging, qs, checkPassword, MEMBERSHIP_TYPES } = require('../utils/validate');
 const { LOAN_POLICY } = require('../utils/policy');
@@ -28,13 +28,13 @@ async function memberDetail(id) {
   return { ...member, policy: LOAN_POLICY[member.membership_type], history: await query(HISTORY, [id]) };
 }
 
-// A student may view only their own record. Declared before the librarian-only guard.
+// A student may view only their own record. Declared before the staff/librarian guard.
 router.get('/me', async (req, res) => {
   if (!req.user.member_id) throw new HttpError(404, 'This account is not linked to a member.');
   res.json(await memberDetail(req.user.member_id));
 });
 
-router.use(librarianOnly);
+router.use(staffOrLibrarian);
 
 router.get('/', async (req, res) => {
   const where = [];

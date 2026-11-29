@@ -9,7 +9,7 @@ import { ErrorBox, PageHeader, Spinner } from '../components/ui';
 const START = 'SELECT title, publication_year, available_copies\nFROM books\nORDER BY title\nLIMIT 10;';
 
 export default function Playground() {
-  const { isLibrarian } = useAuth();
+  const { canManage } = useAuth();
   const meta = useApi('/playground/examples');
   const schema = useApi('/schema');
   const [sql, setSql] = useState(START);
@@ -43,7 +43,7 @@ export default function Playground() {
   return (
     <>
       <PageHeader title="SQL Playground" subtitle={`Read-only SELECT queries against the live database · up to ${meta.data.maxRows} rows · ${meta.data.timeoutMs / 1000}s time limit`} />
-      {!isLibrarian && <div className="alert info">Student accounts can query the catalogue tables only. MySQL enforces this with a separate read-only user.</div>}
+      {!canManage && <div className="alert info">Student accounts can query the catalogue tables only. MySQL enforces this with a separate read-only user.</div>}
       <div className="playground">
         <aside className="card examples">
           <h2>Examples</h2>

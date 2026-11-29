@@ -74,11 +74,14 @@ function runReadOnly(account, sql) {
   });
 }
 
+const isPrivileged = (role) => role === 'LIBRARIAN' || role === 'STAFF';
+
 router.get('/examples', (req, res) => {
-  const librarian = req.user.role === 'LIBRARIAN';
+  const privileged = isPrivileged(req.user.role);
+  const account = ACCOUNTS[privileged ? 'LIBRARIAN' : 'STUDENT'];
   res.json({
-    examples: EXAMPLES.filter((e) => librarian || !e.librarianOnly),
-    tables: ACCOUNTS[req.user.role].tables,
+    examples: EXAMPLES.filter((e) => privileged || !e.librarianOnly),
+    tables: account.tables,
     maxRows: MAX_ROWS,
     timeoutMs: TIMEOUT_MS,
   });
@@ -94,7 +97,7 @@ router.post('/query', limiter, async (req, res) => {
   const sql = req.body?.sql;
   const verdict = checkQuery(sql);
   if (!verdict.ok) throw new HttpError(400, verdict.reason);
-  const account = ACCOUNTS[req.user.role];
+  const account = ACCOUNTS[isPrivileged(req.user.role) ? 'LIBRARIAN' : 'STUDENT'];
   const started = process.hrtime.bigint();
   try {
     const result = await runReadOnly(account, sql);

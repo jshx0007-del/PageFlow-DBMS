@@ -81,12 +81,12 @@ CREATE TABLE borrow_records (
 ) ENGINE=InnoDB;
 
 -- Application logins (needed for authentication and role-based access).
--- A student login is linked to exactly one member; a librarian has no member link.
+-- A student login is linked to exactly one member; librarians and staff have no member link.
 CREATE TABLE users (
   user_id        INT UNSIGNED NOT NULL AUTO_INCREMENT,
   username       VARCHAR(190) NOT NULL,
   password_hash  VARCHAR(100) NOT NULL,
-  role           ENUM('LIBRARIAN','STUDENT') NOT NULL,
+  role           ENUM('LIBRARIAN','STAFF','STUDENT') NOT NULL,
   member_id      INT UNSIGNED NULL,
   created_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (user_id),
@@ -95,7 +95,7 @@ CREATE TABLE users (
   CONSTRAINT fk_users_member FOREIGN KEY (member_id) REFERENCES members (member_id) ON DELETE CASCADE ON UPDATE RESTRICT
 ) ENGINE=InnoDB;
 
--- Pending student sign-ups. A row is deleted once a librarian approves or rejects it.
+-- Pending sign-ups. A row is deleted once a librarian or staff member approves or rejects it.
 -- No foreign keys: the member and login do not exist until approval.
 CREATE TABLE signup_requests (
   request_id     INT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -103,6 +103,7 @@ CREATE TABLE signup_requests (
   email          VARCHAR(190) NOT NULL,
   phone          VARCHAR(20)  NOT NULL,
   password_hash  VARCHAR(100) NOT NULL,
+  requested_role ENUM('STUDENT','STAFF') NOT NULL DEFAULT 'STUDENT',
   requested_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (request_id),
   CONSTRAINT uq_signup_email UNIQUE (email),

@@ -97,6 +97,21 @@ function paging(q, defaultSize = 10) {
   return { page, pageSize, limitParams: [String(pageSize), String((page - 1) * pageSize)] };
 }
 
+function parseStaff(body = {}, { requirePassword = true } = {}) {
+  const errors = {};
+  const username = text(body.username).toLowerCase();
+  const password = typeof body.password === 'string' && body.password.length > 0 ? body.password : null;
+  if (!/^[a-z0-9._@-]{3,190}$/.test(username)) {
+    errors.username = 'Username must be 3 to 190 characters (letters, numbers, ., _, -, @).';
+  }
+  if (requirePassword || password !== null) {
+    const problem = checkPassword(password);
+    if (problem) errors.password = problem;
+  }
+  fail(errors);
+  return { username, password };
+}
+
 const qs = (v) => (typeof v === 'string' ? v.trim().slice(0, 200) : '');
 
-module.exports = { MEMBERSHIP_TYPES, text, toId, isDate, validIsbn, parseBook, parseMember, checkPassword, likeTerm, paging, qs, fail };
+module.exports = { MEMBERSHIP_TYPES, text, toId, isDate, validIsbn, parseBook, parseMember, parseStaff, checkPassword, likeTerm, paging, qs, fail };

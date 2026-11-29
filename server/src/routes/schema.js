@@ -80,7 +80,7 @@ router.get('/tables/:name', async (req, res) => {
   const id = `\`${table.name}\``;
   const [[createRow]] = await pool.query(`SHOW CREATE TABLE ${id}`);
 
-  const restricted = req.user.role !== 'LIBRARIAN' && !STUDENT_SAMPLE_TABLES.includes(table.name);
+  const restricted = req.user.role === 'STUDENT' && !STUDENT_SAMPLE_TABLES.includes(table.name);
   let rows = null;
   let rowCount = null;
   if (!restricted) {

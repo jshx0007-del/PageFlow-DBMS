@@ -1,11 +1,11 @@
 const router = require('express').Router();
 const { query, withTransaction } = require('../db');
-const { librarianOnly } = require('../middleware/auth');
+const { staffOrLibrarian } = require('../middleware/auth');
 const { HttpError } = require('../utils/http');
 const { toId, isDate, likeTerm, paging, qs } = require('../utils/validate');
 const { LOAN_POLICY, MAX_LOAN_DAYS } = require('../utils/policy');
 
-router.use(librarianOnly);
+router.use(staffOrLibrarian);
 
 const FROM = `
     FROM borrow_records r

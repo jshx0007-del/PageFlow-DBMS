@@ -44,7 +44,7 @@ export default function Login() {
             <input type="password" value={form.password} onChange={set('password')} autoComplete="current-password" />
           </Field>
           <button className="btn primary block" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
-          <p className="auth-switch">New student? <Link to="/signup">Create an account</Link></p>
+          <p className="auth-switch">New here? <Link to="/signup">Create an account</Link></p>
         </form>
       </section>
     </div>
