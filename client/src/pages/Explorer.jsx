@@ -59,7 +59,7 @@ function TableExplorer({ schema, name, onSelect }) {
         error ? <ErrorBox message={error} onRetry={reload} />
           : !data ? <Spinner />
             : tab === 'ddl' ? <pre className="code">{data.ddl};</pre>
-              : data.restricted ? <div className="alert warn">Records in this table contain personal data and are visible to librarians only. The structure is still available.</div>
+              : data.restricted ? <div className="alert warn">Records in this table contain data your role cannot view. The structure is still available.</div>
                 : (
                   <>
                     <p className="muted">First {data.rows.length} of {data.rowCount} rows, ordered by primary key.</p>

@@ -1,12 +1,10 @@
 node_modules/
 dist/
-
-# Secrets: never upload these
 .env
 .env.*
 !.env.example
 *.pem
-
 *.log
 .DS_Store
-Thumbs.db
+# Database backups contain personal data
+*backup*.sql

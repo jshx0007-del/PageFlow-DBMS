@@ -209,13 +209,17 @@ test('dashboard matches direct SQL; students see only their own transactions', a
 
 test('schema explorer reflects the real database', async () => {
   const s = (await L('GET', '/schema')).body;
-  assert.deepEqual(s.tables.map((t) => t.name).sort(), ['authors', 'books', 'borrow_records', 'categories', 'members', 'publishers', 'signup_requests', 'users']);
+  assert.deepEqual(s.tables.map((t) => t.name).sort(), ['authors', 'books', 'borrow_records', 'categories', 'members', 'publishers', 'signup_requests', 'staff', 'users', 'violations']);
   const rel = s.relationships.map((r) => `${r.parentTable}.${r.parentColumn}>${r.childTable}.${r.childColumn} ${r.parentCardinality}:${r.childCardinality}`).sort();
   assert.deepEqual(rel, [
     'authors.author_id>books.author_id 1:0..N', 'books.book_id>borrow_records.book_id 1:0..N',
     'categories.category_id>books.category_id 1:0..N', 'members.member_id>borrow_records.member_id 1:0..N',
     'members.member_id>users.member_id 0..1:0..1', 'publishers.publisher_id>books.publisher_id 1:0..N',
-  ]);
+    'borrow_records.borrow_id>violations.borrow_id 0..1:0..N', 'members.member_id>violations.member_id 1:0..N',
+    'staff.staff_id>users.staff_id 0..1:0..1', 'users.user_id>borrow_records.issued_by 0..1:0..N',
+    'users.user_id>borrow_records.returned_by 0..1:0..N', 'users.user_id>violations.cleared_by 0..1:0..N',
+    'users.user_id>violations.recorded_by 1:0..N',
+  ].sort());
   const [{ n }] = await sql('SELECT COUNT(*) n FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ?', [config.db.database]);
   assert.equal(s.tables.reduce((a, t) => a + t.columns.length, 0), n);
   assert.ok(s.tables.find((t) => t.name === 'books').checks.length >= 4);
@@ -223,7 +227,7 @@ test('schema explorer reflects the real database', async () => {
     const r = await L('GET', `/schema/tables/${t.name}`);
     assert.equal(r.status, 200, t.name);
     assert.match(r.body.ddl, /CREATE TABLE/);
-    if (t.name !== 'signup_requests') assert.ok(r.body.rows.length > 0, t.name); // may be empty
+    if (!['signup_requests', 'staff', 'violations'].includes(t.name)) assert.ok(r.body.rows.length > 0, t.name); // may be empty
   }
   assert.doesNotMatch(JSON.stringify((await L('GET', '/schema/tables/users')).body.rows), /\$2[aby]\$/);
   assert.equal((await S('GET', '/schema/tables/members')).body.rows, null);
@@ -235,7 +239,7 @@ test('SQL playground: every example runs for the roles that see it', async () =>
     const r = await L('POST', '/playground/query', { sql: e.sql });
     assert.equal(r.status, 200, `${e.title}: ${r.body.error}`);
     assert.ok(r.body.rowCount > 0, e.title);
-    if (!e.librarianOnly) assert.equal((await S('POST', '/playground/query', { sql: e.sql })).status, 200, e.title);
+    if (!e.restricted) assert.equal((await S('POST', '/playground/query', { sql: e.sql })).status, 200, e.title);
   }
 });
 

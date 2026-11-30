@@ -9,6 +9,8 @@ const mysql = require('mysql2/promise');
 const bcrypt = require('bcryptjs');
 const config = require('../src/config');
 const { checkPassword } = require('../src/utils/validate');
+const { PLAYGROUND } = require('../src/utils/access');
+const { readAccount, accountId, grantPlayground } = require('./accounts');
 
 const sqlFile = (name) => fs.readFileSync(path.join(__dirname, '..', '..', 'database', name), 'utf8');
 
@@ -16,22 +18,16 @@ async function main() {
   const reset = process.argv.includes('--reset');
   const db = config.db.database;
   const need = config.required;
-  const host = process.env.DB_USER_HOST || 'localhost';
   for (const key of ['SEED_LIBRARIAN_PASSWORD', 'SEED_STUDENT_PASSWORD']) {
     if (checkPassword(need(key))) throw new Error(`${key}: ${checkPassword(process.env[key])}`);
   }
-  const accounts = [
-    ['DB_USER', 'DB_PASSWORD'],
-    ['DB_PLAYGROUND_LIBRARIAN_USER', 'DB_PLAYGROUND_LIBRARIAN_PASSWORD'],
-    ['DB_PLAYGROUND_STUDENT_USER', 'DB_PLAYGROUND_STUDENT_PASSWORD'],
-  ].map(([u, p]) => ({ user: need(u), password: need(p) }));
-  const adminName = process.env.DB_ADMIN_USER || 'root';
-  // Setup drops and recreates these accounts, so never let them be an administrator account.
-  const reserved = accounts.find((a) => /^(root|avnadmin|admin|mysql\..*)$/i.test(a.user));
-  if (reserved) throw new Error(`"${reserved.user}" cannot be used as a PageFlow account name.`);
-  if (new Set([adminName, ...accounts.map((a) => a.user)]).size !== 4) {
-    throw new Error('The admin, application and two playground MySQL usernames must all be different.');
+  // Setup drops and recreates these accounts, so readAccount refuses administrator names.
+  const accounts = ['DB', ...Object.values(PLAYGROUND).map((p) => p.prefix)]
+    .map((prefix) => readAccount(`${prefix}_USER`, `${prefix}_PASSWORD`, need));
+  if (new Set(accounts.map((a) => a.user)).size !== accounts.length) {
+    throw new Error('The application and playground MySQL usernames must all be different.');
   }
+  const adminName = process.env.DB_ADMIN_USER || 'root';
 
   const admin = await mysql.createConnection({
     host: config.db.host, port: config.db.port, ssl: config.db.ssl, user: adminName,
@@ -60,22 +56,21 @@ async function main() {
       [email, await bcrypt.hash(process.env.SEED_STUDENT_PASSWORD, 12), members[0].member_id]
     );
 
-    const [app, librarian, student] = accounts.map((a) => ({ ...a, id: `${admin.escape(a.user)}@${admin.escape(host)}` }));
-    // Recreate the three PageFlow accounts so each starts with no privileges. This needs only
+    // Recreate the PageFlow accounts so each starts with no privileges. This needs only
     // CREATE USER. (REVOKE ALL is refused by managed hosts that protect the `mysql` schema.)
-    for (const a of [app, librarian, student]) {
-      await admin.query(`DROP USER IF EXISTS ${a.id}`);
-      await admin.query(`CREATE USER ${a.id} IDENTIFIED BY ${admin.escape(a.password)}`);
+    for (const a of accounts) {
+      const id = accountId(admin, a.user);
+      await admin.query(`DROP USER IF EXISTS ${id}`);
+      await admin.query(`CREATE USER ${id} IDENTIFIED BY ${admin.escape(a.password)}`);
     }
     // In database-level grants `_` is a wildcard and must be escaped, except when the server
     // has partial_revokes enabled: then names are taken literally.
     const [[{ literal }]] = await admin.query('SELECT @@partial_revokes AS literal');
     const grantDb = Number(literal) ? db : db.replace(/_/g, '\\_');
-    await admin.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON \`${grantDb}\`.* TO ${app.id}`);
-    const catalogue = ['authors', 'publishers', 'categories', 'books'];
-    for (const t of [...catalogue, 'members', 'borrow_records']) await admin.query(`GRANT SELECT ON \`${db}\`.\`${t}\` TO ${librarian.id}`);
-    for (const t of catalogue) await admin.query(`GRANT SELECT ON \`${db}\`.\`${t}\` TO ${student.id}`);
-    for (const a of [librarian, student]) await admin.query(`ALTER USER ${a.id} WITH MAX_USER_CONNECTIONS 5`);
+    const [app, ...playgroundAccounts] = accounts;
+    await admin.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON \`${grantDb}\`.* TO ${accountId(admin, app.user)}`);
+    const roles = Object.keys(PLAYGROUND);
+    for (const [i, a] of playgroundAccounts.entries()) await grantPlayground(admin, db, roles[i], a.user);
 
     console.log(`Database "${db}" is ready.`);
     console.log(`Librarian sign-in: ${process.env.SEED_LIBRARIAN_USERNAME || 'librarian'}   (password: SEED_LIBRARIAN_PASSWORD in server/.env)`);

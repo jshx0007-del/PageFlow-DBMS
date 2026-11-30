@@ -32,6 +32,8 @@ app.use('/api/dashboard', authenticate, require('./routes/dashboard'));
 app.use('/api/books', authenticate, require('./routes/books'));
 app.use('/api/members', authenticate, require('./routes/members'));
 app.use('/api/loans', authenticate, require('./routes/loans'));
+app.use('/api/staff', authenticate, require('./routes/staff'));
+app.use('/api/violations', authenticate, require('./routes/violations'));
 app.use('/api/schema', authenticate, require('./routes/schema'));
 app.use('/api/playground', authenticate, require('./routes/playground'));
 app.use('/api', (req, res) => res.status(404).json({ error: 'API route not found.' }));

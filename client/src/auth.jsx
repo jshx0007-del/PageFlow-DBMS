@@ -33,7 +33,7 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, ready, signIn, signOut: leave, signedOut, isLibrarian: user?.role === 'LIBRARIAN' }}>
+    <AuthContext.Provider value={{ user, ready, signIn, signOut: leave, signedOut, isLibrarian: user?.role === 'LIBRARIAN', canManage: ['LIBRARIAN', 'STAFF'].includes(user?.role) }}>
       {children}
     </AuthContext.Provider>
   );

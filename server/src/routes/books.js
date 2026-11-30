@@ -1,6 +1,6 @@
 const router = require('express').Router();
 const { query, withTransaction } = require('../db');
-const { librarianOnly } = require('../middleware/auth');
+const { librarianOnly, staffOrLibrarian } = require('../middleware/auth');
 const { HttpError } = require('../utils/http');
 const { parseBook, toId, likeTerm, paging, qs } = require('../utils/validate');
 
@@ -78,7 +78,7 @@ async function resolveLookups(conn, book) {
   ];
 }
 
-router.post('/', librarianOnly, async (req, res) => {
+router.post('/', staffOrLibrarian, async (req, res) => {
   const book = parseBook(req.body);
   const bookId = await withTransaction(async (conn) => {
     const ids = await resolveLookups(conn, book);
@@ -93,7 +93,7 @@ router.post('/', librarianOnly, async (req, res) => {
   res.status(201).json(created);
 });
 
-router.put('/:id', librarianOnly, async (req, res) => {
+router.put('/:id', staffOrLibrarian, async (req, res) => {
   const bookId = toId(req.params.id, 'book ID');
   const book = parseBook(req.body);
   await withTransaction(async (conn) => {

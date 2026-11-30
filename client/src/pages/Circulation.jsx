@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import api, { errorMessage } from '../api';
 import { useApi, useDebounce } from '../hooks';
 import { useFeedback } from '../components/Feedback';
@@ -17,7 +17,9 @@ function IssueForm({ options, onIssued }) {
   const member = options.members.find((m) => String(m.member_id) === memberId);
   const book = options.books.find((b) => String(b.book_id) === bookId);
   const policy = member && options.policy[member.membership_type];
-  const blocker = member && (member.overdue_loans > 0
+  const blocker = member && (member.active_violations >= options.maxViolations
+    ? `Borrowing is blocked: ${member.active_violations} active violations. Only the librarian can clear them.`
+    : member.overdue_loans > 0
     ? 'This member has overdue books and must return them first.'
     : member.active_loans >= policy.maxLoans ? `Loan limit reached (${policy.maxLoans}).` : '');
 
@@ -56,7 +58,7 @@ function IssueForm({ options, onIssued }) {
         <Field label="Member" hint={member ? `${titleCase(member.membership_type)} · ${member.active_loans} of ${policy.maxLoans} loans in use` : undefined}>
           <select value={memberId} onChange={chooseMember}>
             <option value="">Select a member…</option>
-            {options.members.map((m) => <option key={m.member_id} value={m.member_id}>{m.full_name} (#{m.member_id}){m.overdue_loans > 0 ? ' · overdue' : ''}</option>)}
+            {options.members.map((m) => <option key={m.member_id} value={m.member_id}>{m.full_name} (#{m.member_id}){m.overdue_loans > 0 ? ' · overdue' : ''}{m.active_violations >= options.maxViolations ? ' · blocked' : ''}</option>)}
           </select>
         </Field>
         <Field label="Book" hint={book ? `${book.author_name} · ${book.available_copies} of ${book.total_copies} available` : 'Unavailable books cannot be selected.'}>
@@ -74,6 +76,8 @@ function IssueForm({ options, onIssued }) {
     </form>
   );
 }
+
+const Handler = ({ name }) => <small className="handler">{name ? `by ${name}` : 'Not recorded'}</small>;
 
 const TABS = [['', 'All history'], ['active', 'On loan'], ['overdue', 'Overdue'], ['returned', 'Returned']];
 
@@ -130,10 +134,10 @@ export default function Circulation() {
                     <tr key={l.borrow_id} className={l.display_status === 'OVERDUE' ? 'overdue-row' : ''}>
                       <td className="muted">#{l.borrow_id}</td>
                       <td className="primary-cell"><strong>{l.title}</strong><small>{l.isbn}</small></td>
-                      <td>{l.full_name}</td>
-                      <td>{formatDate(l.issue_date)}</td>
+                      <td><Link to={`/members/${l.member_id}`}>{l.full_name}</Link></td>
+                      <td>{formatDate(l.issue_date)}<Handler name={l.issued_by_name} /></td>
                       <td>{formatDate(l.due_date)}</td>
-                      <td>{formatDate(l.return_date)}</td>
+                      <td>{formatDate(l.return_date)}{l.return_date && <Handler name={l.returned_by_name} />}</td>
                       <td><StatusBadge status={l.display_status} />{l.days_late > 0 && <small className="late">{l.days_late} day{l.days_late > 1 ? 's' : ''} late</small>}</td>
                       <td className="row-actions">
                         {l.status === 'ISSUED' && <button className="btn small primary" disabled={returning === l.borrow_id} onClick={() => processReturn(l)}>Return</button>}

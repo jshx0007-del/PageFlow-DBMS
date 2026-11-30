@@ -1,16 +1,17 @@
 const router = require('express').Router();
 const bcrypt = require('bcryptjs');
 const { query, withTransaction } = require('../db');
-const { librarianOnly } = require('../middleware/auth');
+const { librarianOnly, staffOrLibrarian } = require('../middleware/auth');
 const { HttpError } = require('../utils/http');
 const { parseMember, toId, likeTerm, paging, qs, checkPassword, MEMBERSHIP_TYPES } = require('../utils/validate');
-const { LOAN_POLICY } = require('../utils/policy');
+const { LOAN_POLICY, MAX_ACTIVE_VIOLATIONS } = require('../utils/policy');
 
 const SELECT_MEMBER = `
   SELECT m.member_id, m.full_name, m.email, m.phone, m.registration_date, m.membership_type,
          (SELECT COUNT(*) FROM borrow_records r WHERE r.member_id = m.member_id AND r.status = 'ISSUED') AS active_loans,
          (SELECT COUNT(*) FROM borrow_records r WHERE r.member_id = m.member_id AND r.status = 'ISSUED' AND r.due_date < CURRENT_DATE) AS overdue_loans,
          (SELECT COUNT(*) FROM borrow_records r WHERE r.member_id = m.member_id) AS total_loans,
+         (SELECT COUNT(*) FROM violations v WHERE v.member_id = m.member_id AND v.cleared_at IS NULL) AS active_violations,
          EXISTS (SELECT 1 FROM users u WHERE u.member_id = m.member_id) AS has_login
     FROM members m`;
 
@@ -22,19 +23,47 @@ const HISTORY = `
    WHERE r.member_id = ?
    ORDER BY (r.status = 'ISSUED') DESC, r.issue_date DESC, r.borrow_id DESC`;
 
-async function memberDetail(id) {
+const VIOLATIONS = `
+  SELECT v.violation_id, v.borrow_id, v.reason, v.note, v.recorded_at, v.cleared_at, b.title,
+         COALESCE(rs.full_name, ru.username) AS recorded_by_name,
+         COALESCE(cs.full_name, cu.username) AS cleared_by_name
+    FROM violations v
+    LEFT JOIN borrow_records r ON r.borrow_id = v.borrow_id
+    LEFT JOIN books b ON b.book_id = r.book_id
+    JOIN users ru ON ru.user_id = v.recorded_by
+    LEFT JOIN staff rs ON rs.staff_id = ru.staff_id
+    LEFT JOIN users cu ON cu.user_id = v.cleared_by
+    LEFT JOIN staff cs ON cs.staff_id = cu.staff_id
+   WHERE v.member_id = ?
+   ORDER BY (v.cleared_at IS NULL) DESC, v.violation_id DESC`;
+
+/** Account details (has_login) are shown to the librarian only. */
+const visibleTo = (viewer, member) => {
+  if (viewer.role === 'LIBRARIAN') return member;
+  const { has_login: hidden, ...rest } = member;
+  return rest;
+};
+
+async function memberDetail(id, viewer) {
   const [member] = await query(`${SELECT_MEMBER} WHERE m.member_id = ?`, [id]);
   if (!member) throw new HttpError(404, 'Member not found.');
-  return { ...member, policy: LOAN_POLICY[member.membership_type], history: await query(HISTORY, [id]) };
+  let violations = await query(VIOLATIONS, [id]);
+  // Students see their violations, but not which staff member recorded or cleared them.
+  if (viewer.role === 'STUDENT') violations = violations.map(({ recorded_by_name: a, cleared_by_name: b, ...v }) => v);
+  return {
+    ...visibleTo(viewer, member), policy: LOAN_POLICY[member.membership_type],
+    max_violations: MAX_ACTIVE_VIOLATIONS, violations, history: await query(HISTORY, [id]),
+  };
 }
 
 // A student may view only their own record. Declared before the librarian-only guard.
 router.get('/me', async (req, res) => {
   if (!req.user.member_id) throw new HttpError(404, 'This account is not linked to a member.');
-  res.json(await memberDetail(req.user.member_id));
+  res.json(await memberDetail(req.user.member_id, req.user));
 });
 
-router.use(librarianOnly);
+// Staff can look members up. Every route that changes a member or a login is librarian only.
+router.use(staffOrLibrarian);
 
 router.get('/', async (req, res) => {
   const where = [];
@@ -50,10 +79,10 @@ router.get('/', async (req, res) => {
   const { page, pageSize, limitParams } = paging(req.query);
   const [{ total }] = await query(`SELECT COUNT(*) AS total FROM members m${clause}`, params);
   const rows = await query(`${SELECT_MEMBER}${clause} ORDER BY m.full_name, m.member_id LIMIT ? OFFSET ?`, [...params, ...limitParams]);
-  res.json({ rows, total, page, pageSize });
+  res.json({ rows: rows.map((m) => visibleTo(req.user, m)), total, page, pageSize });
 });
 
-router.get('/:id', async (req, res) => res.json(await memberDetail(toId(req.params.id, 'member ID'))));
+router.get('/:id', async (req, res) => res.json(await memberDetail(toId(req.params.id, 'member ID'), req.user)));
 
 async function checkRegistrationDate(conn, date) {
   if (!date) return;
@@ -68,7 +97,7 @@ async function saveLogin(conn, memberId, email, password) {
   else await conn.execute("INSERT INTO users (username, password_hash, role, member_id) VALUES (?, ?, 'STUDENT', ?)", [email, hash, memberId]);
 }
 
-router.post('/', async (req, res) => {
+router.post('/', librarianOnly, async (req, res) => {
   const m = parseMember(req.body);
   if (m.password && m.membership_type !== 'STUDENT') throw new HttpError(400, 'Only student members can have a student login.', { password: 'Students only.' });
   const id = await withTransaction(async (conn) => {
@@ -80,10 +109,10 @@ router.post('/', async (req, res) => {
     if (m.password) await saveLogin(conn, result.insertId, m.email, m.password);
     return result.insertId;
   });
-  res.status(201).json(await memberDetail(id));
+  res.status(201).json(await memberDetail(id, req.user));
 });
 
-router.put('/:id', async (req, res) => {
+router.put('/:id', librarianOnly, async (req, res) => {
   const id = toId(req.params.id, 'member ID');
   const m = parseMember({ ...req.body, password: null });
   await withTransaction(async (conn) => {
@@ -103,10 +132,10 @@ router.put('/:id', async (req, res) => {
     if (m.membership_type === 'STUDENT') await conn.execute('UPDATE users SET username = ? WHERE member_id = ?', [m.email, id]);
     else await conn.execute('DELETE FROM users WHERE member_id = ?', [id]);
   });
-  res.json(await memberDetail(id));
+  res.json(await memberDetail(id, req.user));
 });
 
-router.put('/:id/login', async (req, res) => {
+router.put('/:id/login', librarianOnly, async (req, res) => {
   const id = toId(req.params.id, 'member ID');
   const problem = checkPassword(req.body?.password);
   if (problem) throw new HttpError(400, problem, { password: problem });
@@ -119,13 +148,15 @@ router.put('/:id/login', async (req, res) => {
   res.json({ message: 'Student login saved.' });
 });
 
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', librarianOnly, async (req, res) => {
   const id = toId(req.params.id, 'member ID');
   await withTransaction(async (conn) => {
     const [member] = await query('SELECT member_id FROM members WHERE member_id = ? FOR UPDATE', [id], conn);
     if (!member) throw new HttpError(404, 'Member not found.');
     const [{ total }] = await query('SELECT COUNT(*) AS total FROM borrow_records WHERE member_id = ?', [id], conn);
     if (total > 0) throw new HttpError(409, 'This member has borrowing history, which must be kept, so the record cannot be deleted.');
+    const [{ strikes }] = await query('SELECT COUNT(*) AS strikes FROM violations WHERE member_id = ?', [id], conn);
+    if (strikes > 0) throw new HttpError(409, 'This member has violation records, which must be kept, so the record cannot be deleted.');
     await conn.execute('DELETE FROM members WHERE member_id = ?', [id]); // login row cascades
   });
   res.status(204).end();

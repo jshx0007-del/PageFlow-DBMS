@@ -14,9 +14,10 @@ const Circulation = lazy(() => import('./pages/Circulation'));
 const Explorer = lazy(() => import('./pages/Explorer'));
 const Playground = lazy(() => import('./pages/Playground'));
 const SignupRequests = lazy(() => import('./pages/SignupRequests'));
+const Staff = lazy(() => import('./pages/Staff'));
 
 export default function App() {
-  const { user, ready, isLibrarian, signedOut } = useAuth();
+  const { user, ready, isLibrarian, canManage, signedOut } = useAuth();
   const location = useLocation();
   if (!ready) return <Spinner />;
 
@@ -31,18 +32,19 @@ export default function App() {
   }
 
   // UI guards only improve navigation; the API enforces every permission itself.
-  const staff = (el) => (isLibrarian ? el : <Navigate to="/" replace />);
+  const only = (allowed, el) => (allowed ? el : <Navigate to="/" replace />);
   return (
     <Suspense fallback={<Spinner />}>
       <Routes>
         <Route element={<Layout />}>
           <Route index element={<Dashboard />} />
           <Route path="books" element={<Books />} />
-          <Route path="members" element={staff(<Members />)} />
-          <Route path="members/:id" element={staff(<MemberDetail />)} />
-          <Route path="signup-requests" element={staff(<SignupRequests />)} />
-          <Route path="circulation" element={staff(<Circulation />)} />
-          <Route path="my-library" element={isLibrarian ? <Navigate to="/" replace /> : <MemberDetail own />} />
+          <Route path="members" element={only(canManage, <Members />)} />
+          <Route path="members/:id" element={only(canManage, <MemberDetail />)} />
+          <Route path="signup-requests" element={only(isLibrarian, <SignupRequests />)} />
+          <Route path="circulation" element={only(canManage, <Circulation />)} />
+          <Route path="staff" element={only(isLibrarian, <Staff />)} />
+          <Route path="my-library" element={only(user.role === 'STUDENT', <MemberDetail own />)} />
           <Route path="explorer" element={<Explorer />} />
           <Route path="playground" element={<Playground />} />
         </Route>

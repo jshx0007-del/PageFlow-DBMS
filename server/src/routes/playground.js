@@ -5,21 +5,16 @@ const config = require('../config');
 const { HttpError } = require('../utils/http');
 const { checkQuery } = require('../utils/sqlGuard');
 const EXAMPLES = require('../utils/examples');
+const { PLAYGROUND } = require('../utils/access');
 
 const MAX_ROWS = 500;
 const MAX_CELL = 1000;
 const TIMEOUT_MS = 3000;
 
-const ACCOUNTS = {
-  LIBRARIAN: {
-    prefix: 'DB_PLAYGROUND_LIBRARIAN',
-    tables: ['authors', 'publishers', 'categories', 'books', 'members', 'borrow_records'],
-  },
-  STUDENT: { prefix: 'DB_PLAYGROUND_STUDENT', tables: ['authors', 'publishers', 'categories', 'books'] },
-};
-for (const a of Object.values(ACCOUNTS)) {
-  config.required(`${a.prefix}_USER`);
-  config.required(`${a.prefix}_PASSWORD`);
+const ACCOUNTS = PLAYGROUND;
+for (const role of ['LIBRARIAN', 'STUDENT']) {
+  config.required(`${ACCOUNTS[role].prefix}_USER`);
+  config.required(`${ACCOUNTS[role].prefix}_PASSWORD`);
 }
 
 const cell = (v) => {
@@ -75,9 +70,9 @@ function runReadOnly(account, sql) {
 }
 
 router.get('/examples', (req, res) => {
-  const librarian = req.user.role === 'LIBRARIAN';
+  const student = req.user.role === 'STUDENT';
   res.json({
-    examples: EXAMPLES.filter((e) => librarian || !e.librarianOnly),
+    examples: EXAMPLES.filter((e) => !student || !e.restricted),
     tables: ACCOUNTS[req.user.role].tables,
     maxRows: MAX_ROWS,
     timeoutMs: TIMEOUT_MS,
@@ -95,6 +90,9 @@ router.post('/query', limiter, async (req, res) => {
   const verdict = checkQuery(sql);
   if (!verdict.ok) throw new HttpError(400, verdict.reason);
   const account = ACCOUNTS[req.user.role];
+  if (!process.env[`${account.prefix}_USER`] || !process.env[`${account.prefix}_PASSWORD`]) {
+    throw new HttpError(503, `The SQL Playground account for this role is not configured (${account.prefix}_USER and ${account.prefix}_PASSWORD).`);
+  }
   const started = process.hrtime.bigint();
   try {
     const result = await runReadOnly(account, sql);

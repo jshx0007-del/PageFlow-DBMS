@@ -1,11 +1,11 @@
 const router = require('express').Router();
 const { query, withTransaction } = require('../db');
-const { librarianOnly } = require('../middleware/auth');
+const { staffOrLibrarian } = require('../middleware/auth');
 const { HttpError } = require('../utils/http');
 const { toId, isDate, likeTerm, paging, qs } = require('../utils/validate');
-const { LOAN_POLICY, MAX_LOAN_DAYS } = require('../utils/policy');
+const { LOAN_POLICY, MAX_LOAN_DAYS, MAX_ACTIVE_VIOLATIONS } = require('../utils/policy');
 
-router.use(librarianOnly);
+router.use(staffOrLibrarian);
 
 const FROM = `
     FROM borrow_records r
@@ -14,7 +14,13 @@ const FROM = `
 const SELECT_LOAN = `
   SELECT r.borrow_id, r.book_id, b.title, b.isbn, r.member_id, m.full_name, r.issue_date, r.due_date, r.return_date, r.status,
          CASE WHEN r.status = 'ISSUED' AND r.due_date < CURRENT_DATE THEN 'OVERDUE' ELSE r.status END AS display_status,
-         GREATEST(DATEDIFF(COALESCE(r.return_date, CURRENT_DATE), r.due_date), 0) AS days_late ${FROM}`;
+         GREATEST(DATEDIFF(COALESCE(r.return_date, CURRENT_DATE), r.due_date), 0) AS days_late,
+         COALESCE(si.full_name, ui.username) AS issued_by_name,
+         COALESCE(sr.full_name, ur.username) AS returned_by_name ${FROM}
+    LEFT JOIN users ui ON ui.user_id = r.issued_by
+    LEFT JOIN staff si ON si.staff_id = ui.staff_id
+    LEFT JOIN users ur ON ur.user_id = r.returned_by
+    LEFT JOIN staff sr ON sr.staff_id = ur.staff_id`;
 
 const STATUS_FILTERS = {
   active: "r.status = 'ISSUED'",
@@ -46,7 +52,8 @@ router.get('/options', async (req, res) => {
   const members = await query(
     `SELECT m.member_id, m.full_name, m.email, m.membership_type,
             COUNT(r.borrow_id) AS active_loans,
-            COALESCE(SUM(r.due_date < CURRENT_DATE), 0) AS overdue_loans
+            COALESCE(SUM(r.due_date < CURRENT_DATE), 0) AS overdue_loans,
+            (SELECT COUNT(*) FROM violations v WHERE v.member_id = m.member_id AND v.cleared_at IS NULL) AS active_violations
        FROM members m
        LEFT JOIN borrow_records r ON r.member_id = m.member_id AND r.status = 'ISSUED'
       GROUP BY m.member_id ORDER BY m.full_name`
@@ -55,7 +62,7 @@ router.get('/options', async (req, res) => {
     `SELECT b.book_id, b.title, b.isbn, a.author_name, b.available_copies, b.total_copies
        FROM books b JOIN authors a ON a.author_id = b.author_id ORDER BY b.title`
   );
-  res.json({ today, members, books, policy: LOAN_POLICY, maxLoanDays: MAX_LOAN_DAYS });
+  res.json({ today, members, books, policy: LOAN_POLICY, maxLoanDays: MAX_LOAN_DAYS, maxViolations: MAX_ACTIVE_VIOLATIONS });
 });
 
 /*
@@ -74,6 +81,11 @@ router.post('/issue', async (req, res) => {
     const [book] = await query('SELECT title, available_copies FROM books WHERE book_id = ? FOR UPDATE', [bookId], conn);
     if (!book) throw new HttpError(404, 'Book not found.');
     if (book.available_copies < 1) throw new HttpError(409, `No copies of "${book.title}" are available.`);
+
+    const [{ strikes }] = await query('SELECT COUNT(*) AS strikes FROM violations WHERE member_id = ? AND cleared_at IS NULL', [memberId], conn);
+    if (strikes >= MAX_ACTIVE_VIOLATIONS) {
+      throw new HttpError(409, `${member.full_name} has ${strikes} active violations and cannot borrow until the librarian clears one.`);
+    }
 
     const policy = LOAN_POLICY[member.membership_type];
     const [mine] = await query(
@@ -99,8 +111,8 @@ router.post('/issue', async (req, res) => {
     const [update] = await conn.execute('UPDATE books SET available_copies = available_copies - 1 WHERE book_id = ? AND available_copies > 0', [bookId]);
     if (update.affectedRows !== 1) throw new HttpError(409, 'No copies are available.');
     const [insert] = await conn.execute(
-      "INSERT INTO borrow_records (book_id, member_id, issue_date, due_date, status) VALUES (?, ?, CURRENT_DATE, ?, 'ISSUED')",
-      [bookId, memberId, String(dates.due).slice(0, 10)]
+      "INSERT INTO borrow_records (book_id, member_id, issue_date, due_date, status, issued_by) VALUES (?, ?, CURRENT_DATE, ?, 'ISSUED', ?)",
+      [bookId, memberId, String(dates.due).slice(0, 10), req.user.user_id]
     );
     const [row] = await query(`${SELECT_LOAN} WHERE r.borrow_id = ?`, [insert.insertId], conn);
     return row;
@@ -115,7 +127,10 @@ router.post('/:id/return', async (req, res) => {
     const [record] = await query('SELECT book_id, status FROM borrow_records WHERE borrow_id = ? FOR UPDATE', [borrowId], conn);
     if (!record) throw new HttpError(404, 'Loan not found.');
     if (record.status === 'RETURNED') throw new HttpError(409, 'This loan has already been returned.');
-    await conn.execute("UPDATE borrow_records SET status = 'RETURNED', return_date = CURRENT_DATE WHERE borrow_id = ?", [borrowId]);
+    await conn.execute(
+      "UPDATE borrow_records SET status = 'RETURNED', return_date = CURRENT_DATE, returned_by = ? WHERE borrow_id = ?",
+      [req.user.user_id, borrowId]
+    );
     const [update] = await conn.execute(
       'UPDATE books SET available_copies = available_copies + 1 WHERE book_id = ? AND available_copies < total_copies',
       [record.book_id]

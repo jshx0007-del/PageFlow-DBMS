@@ -1,4 +1,4 @@
-const ex = (group, title, sql, librarianOnly = false) => ({ group, title, sql, librarianOnly });
+const ex = (group, title, sql, restricted = false) => ({ group, title, sql, restricted });
 
 module.exports = [
   ex('JOINs', 'Books with author, publisher and category', `SELECT b.title, a.author_name, p.publisher_name, c.category_name

@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import api, { errorMessage } from '../api';
 import { useApi } from '../hooks';
+import { useAuth } from '../auth';
+import Violations from '../components/Violations';
 import { useFeedback } from '../components/Feedback';
 import MemberForm from '../components/MemberForm';
 import Modal from '../components/Modal';
@@ -36,19 +38,20 @@ function LoginForm({ member, onClose, onSaved }) {
   );
 }
 
-/** Librarian view of any member, or (own) a student's "My Library" page. */
+/** Librarian and staff view of a member, or (own) a student's "My Library" page. Only the librarian edits. */
 export default function MemberDetail({ own = false }) {
   const { id } = useParams();
   const { data: m, error, reload } = useApi(own ? '/members/me' : `/members/${id}`);
   const [modal, setModal] = useState(null);
+  const { isLibrarian } = useAuth();
 
   if (!m) return error ? <><ErrorBox message={error} onRetry={reload} />{!own && <Link to="/members">← Back to members</Link>}</> : <Spinner />;
 
   return (
     <>
       <PageHeader title={own ? 'My Library' : m.full_name} subtitle={own ? `Welcome, ${m.full_name}` : <Link to="/members">← All members</Link>}>
-        {!own && <button className="btn ghost" onClick={() => setModal('edit')}>Edit details</button>}
-        {!own && m.membership_type === 'STUDENT' && <button className="btn ghost" onClick={() => setModal('login')}>{m.has_login ? 'Reset password' : 'Create login'}</button>}
+        {isLibrarian && <button className="btn ghost" onClick={() => setModal('edit')}>Edit details</button>}
+        {isLibrarian && m.membership_type === 'STUDENT' && <button className="btn ghost" onClick={() => setModal('login')}>{m.has_login ? 'Reset password' : 'Create login'}</button>}
       </PageHeader>
       <div className="grid halves">
         <section className="card">
@@ -71,6 +74,10 @@ export default function MemberDetail({ own = false }) {
           </dl>
         </section>
       </div>
+      {m.active_violations >= m.max_violations && (
+        <div className="alert error">{own ? 'You have' : 'This member has'} {m.active_violations} active violations. Borrowing is blocked until the librarian clears one.</div>
+      )}
+      <Violations member={m} own={own} onChanged={reload} />
       <section className="card">
         <h2>Borrowing history</h2>
         <div className="table-wrap">

@@ -102,7 +102,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--lavender); outli
 .issue-grid .btn { margin-top: 23px; }
 
 /* Tables */
-.table-wrap { overflow-x: auto; transition: opacity .2s; }
+.table-wrap { position: relative; overflow-x: auto; transition: opacity .2s; }
 .table-wrap.loading { opacity: .55; }
 table { width: 100%; border-collapse: collapse; font-size: .87rem; }
 th { text-align: left; font-size: .76rem; font-weight: 600; color: var(--muted); background: #faf9fd; padding: 9px 12px; border-bottom: 1px solid var(--lavender-line); white-space: nowrap; }
@@ -116,6 +116,11 @@ tbody tr:hover { background: #fbfaf6; }
 .row-actions .btn { margin-left: 5px; }
 .overdue-row { background: #fffafa; }
 .late { color: var(--bad); }
+td small.late, .handler { display: block; }
+.handler { color: var(--muted); font-size: .74rem; }
+h2 .badge { font-family: var(--sans, inherit); vertical-align: middle; margin-left: 4px; }
+.cleared-row td { color: var(--muted); }
+.wrap-cell { min-width: 180px; overflow-wrap: anywhere; }
 .pagination { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
 .pagination > div { display: flex; align-items: center; gap: 10px; }
 .badge { display: inline-block; padding: 3px 9px; border-radius: 999px; background: var(--lavender-soft); color: var(--navy); font-size: .75rem; font-weight: 600; white-space: nowrap; }

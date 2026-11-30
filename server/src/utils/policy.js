@@ -7,4 +7,6 @@ module.exports = {
     PREMIUM: { maxLoans: 5, loanDays: 21 },
   },
   MAX_LOAN_DAYS: 90,
+  MAX_ACTIVE_VIOLATIONS: 3, // at this many active violations, borrowing is blocked
+  VIOLATION_REASONS: ['LATE_RETURN', 'DAMAGED_BOOK', 'LOST_BOOK', 'MISCONDUCT', 'OTHER'],
 };

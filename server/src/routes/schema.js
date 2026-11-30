@@ -4,9 +4,9 @@ const router = require('express').Router();
 const { pool, query } = require('../db');
 const config = require('../config');
 const { HttpError } = require('../utils/http');
+const { SAMPLES } = require('../utils/access');
 
-const STUDENT_SAMPLE_TABLES = ['authors', 'publishers', 'categories', 'books'];
-const ORDER = ['authors', 'publishers', 'categories', 'books', 'members', 'borrow_records', 'users', 'signup_requests'];
+const ORDER = ['authors', 'publishers', 'categories', 'books', 'members', 'borrow_records', 'violations', 'users', 'staff', 'signup_requests'];
 const rank = (t) => (ORDER.includes(t) ? ORDER.indexOf(t) : ORDER.length);
 
 async function readSchema() {
@@ -80,7 +80,7 @@ router.get('/tables/:name', async (req, res) => {
   const id = `\`${table.name}\``;
   const [[createRow]] = await pool.query(`SHOW CREATE TABLE ${id}`);
 
-  const restricted = req.user.role !== 'LIBRARIAN' && !STUDENT_SAMPLE_TABLES.includes(table.name);
+  const restricted = req.user.role !== 'LIBRARIAN' && !SAMPLES[req.user.role]?.includes(table.name);
   let rows = null;
   let rowCount = null;
   if (!restricted) {

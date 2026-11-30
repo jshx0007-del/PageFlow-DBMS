@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api, { errorMessage } from '../api';
 import { useApi, useDebounce } from '../hooks';
+import { useAuth } from '../auth';
 import { useFeedback } from '../components/Feedback';
 import MemberForm, { TYPES } from '../components/MemberForm';
 import Icon from '../components/Icon';
@@ -9,6 +10,7 @@ import { ErrorBox, PageHeader, Pagination, Spinner } from '../components/ui';
 import { formatDate, titleCase } from '../format';
 
 export default function Members() {
+  const { isLibrarian } = useAuth();
   const { toast, confirm } = useFeedback();
   const [term, setTerm] = useState('');
   const [type, setType] = useState('');
@@ -31,7 +33,7 @@ export default function Members() {
   return (
     <>
       <PageHeader title="Member management" subtitle="Registrations, membership types and borrowing histories.">
-        <button className="btn primary" onClick={() => setEditing({})}><Icon name="plus" size={16} />Add member</button>
+        {isLibrarian && <button className="btn primary" onClick={() => setEditing({})}><Icon name="plus" size={16} />Add member</button>}
       </PageHeader>
       <section className="card">
         <div className="toolbar">
@@ -54,11 +56,11 @@ export default function Members() {
                       <td>{m.phone}</td>
                       <td><span className="badge">{titleCase(m.membership_type)}</span></td>
                       <td>{formatDate(m.registration_date)}</td>
-                      <td>{m.active_loans} active {m.overdue_loans > 0 && <span className="badge bad">{m.overdue_loans} overdue</span>}</td>
+                      <td>{m.active_loans} active {m.overdue_loans > 0 && <span className="badge bad">{m.overdue_loans} overdue</span>}{m.active_violations > 0 && <small className="late">{m.active_violations} violation{m.active_violations > 1 ? 's' : ''}</small>}</td>
                       <td className="row-actions">
                         <Link className="btn small ghost" to={`/members/${m.member_id}`}>History</Link>
-                        <button className="btn small ghost" onClick={() => setEditing(m)}>Edit</button>
-                        <button className="btn small ghost danger-text" onClick={() => remove(m)}>Delete</button>
+                        {isLibrarian && <button className="btn small ghost" onClick={() => setEditing(m)}>Edit</button>}
+                        {isLibrarian && <button className="btn small ghost danger-text" onClick={() => remove(m)}>Delete</button>}
                       </td>
                     </tr>
                   ))}

@@ -35,7 +35,7 @@ export default function Login() {
       <section className="login-panel">
         <form className="card login-card" onSubmit={submit} noValidate>
           <h2>Sign in</h2>
-          <p className="muted">Librarians use their username. Students use their member email.</p>
+          <p className="muted">Librarians use their username. Staff and students use their email.</p>
           {error && <ErrorBox message={error} />}
           <Field label="Username or email">
             <input value={form.username} onChange={set('username')} autoComplete="username" autoFocus />

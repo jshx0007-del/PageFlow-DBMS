@@ -60,6 +60,40 @@ CREATE TABLE members (
   CONSTRAINT chk_members_email CHECK (email LIKE '%_@_%._%')
 ) ENGINE=InnoDB;
 
+-- Library staff. Staff are deactivated rather than deleted, so activity history stays complete.
+CREATE TABLE staff (
+  staff_id     INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  full_name    VARCHAR(150) NOT NULL,
+  email        VARCHAR(190) NOT NULL,
+  phone        VARCHAR(20)  NOT NULL,
+  joined_date  DATE NOT NULL DEFAULT (CURRENT_DATE),
+  is_active    TINYINT(1) NOT NULL DEFAULT 1,
+  PRIMARY KEY (staff_id),
+  CONSTRAINT uq_staff_email UNIQUE (email),
+  CONSTRAINT chk_staff_name   CHECK (CHAR_LENGTH(TRIM(full_name)) > 0),
+  CONSTRAINT chk_staff_email  CHECK (email LIKE '%_@_%._%'),
+  CONSTRAINT chk_staff_active CHECK (is_active IN (0, 1))
+) ENGINE=InnoDB;
+
+-- Application logins (needed for authentication and role-based access).
+-- A student login is linked to a member, a staff login to a staff record; a librarian to neither.
+CREATE TABLE users (
+  user_id        INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  username       VARCHAR(190) NOT NULL,
+  password_hash  VARCHAR(100) NOT NULL,
+  role           ENUM('LIBRARIAN','STUDENT','STAFF') NOT NULL,
+  member_id      INT UNSIGNED NULL,
+  staff_id       INT UNSIGNED NULL,
+  created_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id),
+  CONSTRAINT uq_users_username UNIQUE (username),
+  CONSTRAINT uq_users_member UNIQUE (member_id),
+  CONSTRAINT uq_users_staff UNIQUE (staff_id),
+  CONSTRAINT fk_users_staff FOREIGN KEY (staff_id) REFERENCES staff (staff_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT chk_users_staff CHECK ((role = 'STAFF') = (staff_id IS NOT NULL)),
+  CONSTRAINT fk_users_member FOREIGN KEY (member_id) REFERENCES members (member_id) ON DELETE CASCADE ON UPDATE RESTRICT
+) ENGINE=InnoDB;
+
 -- "Overdue" is intentionally NOT a stored status: it depends on today's date and
 -- would go stale. It is derived: status = 'ISSUED' AND due_date < CURRENT_DATE.
 CREATE TABLE borrow_records (
@@ -70,29 +104,39 @@ CREATE TABLE borrow_records (
   due_date     DATE NOT NULL,
   return_date  DATE NULL,
   status       ENUM('ISSUED','RETURNED') NOT NULL DEFAULT 'ISSUED',
+  issued_by    INT UNSIGNED NULL,   -- login that issued the book (NULL = not recorded)
+  returned_by  INT UNSIGNED NULL,   -- login that processed the return
   PRIMARY KEY (borrow_id),
   KEY idx_borrow_status_due (status, due_date),
   KEY idx_borrow_issue_date (issue_date),
   CONSTRAINT fk_borrow_book   FOREIGN KEY (book_id)   REFERENCES books (book_id)     ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT fk_borrow_member FOREIGN KEY (member_id) REFERENCES members (member_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_borrow_issued_by   FOREIGN KEY (issued_by)   REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_borrow_returned_by FOREIGN KEY (returned_by) REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT chk_borrow_due    CHECK (due_date >= issue_date),
   CONSTRAINT chk_borrow_return CHECK (return_date IS NULL OR return_date >= issue_date),
   CONSTRAINT chk_borrow_state  CHECK ((status = 'RETURNED' AND return_date IS NOT NULL) OR (status = 'ISSUED' AND return_date IS NULL))
 ) ENGINE=InnoDB;
 
--- Application logins (needed for authentication and role-based access).
--- A student login is linked to exactly one member; a librarian has no member link.
-CREATE TABLE users (
-  user_id        INT UNSIGNED NOT NULL AUTO_INCREMENT,
-  username       VARCHAR(190) NOT NULL,
-  password_hash  VARCHAR(100) NOT NULL,
-  role           ENUM('LIBRARIAN','STUDENT') NOT NULL,
-  member_id      INT UNSIGNED NULL,
-  created_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (user_id),
-  CONSTRAINT uq_users_username UNIQUE (username),
-  CONSTRAINT uq_users_member UNIQUE (member_id),
-  CONSTRAINT fk_users_member FOREIGN KEY (member_id) REFERENCES members (member_id) ON DELETE CASCADE ON UPDATE RESTRICT
+-- Violations recorded against members. They are cleared, never deleted.
+-- A violation is active while cleared_at IS NULL. At 3 active violations borrowing is blocked.
+CREATE TABLE violations (
+  violation_id  INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  member_id     INT UNSIGNED NOT NULL,
+  borrow_id     INT UNSIGNED NULL,
+  reason        ENUM('LATE_RETURN','DAMAGED_BOOK','LOST_BOOK','MISCONDUCT','OTHER') NOT NULL,
+  note          VARCHAR(255) NULL,
+  recorded_by   INT UNSIGNED NOT NULL,
+  recorded_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  cleared_by    INT UNSIGNED NULL,
+  cleared_at    TIMESTAMP NULL DEFAULT NULL,
+  PRIMARY KEY (violation_id),
+  KEY idx_violations_member (member_id, cleared_at),
+  CONSTRAINT fk_violations_member      FOREIGN KEY (member_id)   REFERENCES members (member_id)        ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_violations_borrow      FOREIGN KEY (borrow_id)   REFERENCES borrow_records (borrow_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_violations_recorded_by FOREIGN KEY (recorded_by) REFERENCES users (user_id)            ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_violations_cleared_by  FOREIGN KEY (cleared_by)  REFERENCES users (user_id)            ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT chk_violations_cleared CHECK ((cleared_at IS NULL) = (cleared_by IS NULL))
 ) ENGINE=InnoDB;
 
 -- Pending student sign-ups. A row is deleted once a librarian approves or rejects it.

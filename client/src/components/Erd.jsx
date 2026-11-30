@@ -8,8 +8,8 @@ import {
 const LAYOUT = {
   authors: { x: 0, y: 0 }, publishers: { x: 0, y: 170 }, categories: { x: 0, y: 340 },
   books: { x: 450, y: 40 }, borrow_records: { x: 900, y: 70 },
-  members: { x: 1350, y: 0 }, users: { x: 1350, y: 330 },
-  signup_requests: { x: 900, y: 380 },
+  violations: { x: 900, y: 450 }, members: { x: 1350, y: 0 }, users: { x: 1350, y: 360 },
+  staff: { x: 1800, y: 380 }, signup_requests: { x: 450, y: 470 },
 };
 const placeFor = (name, i) => LAYOUT[name] || { x: (i % 4) * 450, y: 620 + Math.floor(i / 4) * 320 };
 

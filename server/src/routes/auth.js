@@ -17,14 +17,19 @@ router.post('/login', loginLimiter, async (req, res) => {
   const password = typeof req.body?.password === 'string' ? req.body.password : '';
   if (!username || !password) throw new HttpError(400, 'Enter your username and password.');
   const [user] = await query(
-    `SELECT u.user_id, u.username, u.password_hash, u.role, u.member_id, m.full_name
-       FROM users u LEFT JOIN members m ON m.member_id = u.member_id WHERE u.username = ?`,
+    `SELECT u.user_id, u.username, u.password_hash, u.role, u.member_id, u.staff_id,
+            COALESCE(m.full_name, s.full_name) AS full_name, s.is_active
+       FROM users u
+       LEFT JOIN members m ON m.member_id = u.member_id
+       LEFT JOIN staff s ON s.staff_id = u.staff_id
+      WHERE u.username = ?`,
     [username]
   );
   // Always compare, so response time does not reveal whether the username exists.
   const ok = await bcrypt.compare(password, user ? user.password_hash : DUMMY_HASH);
-  if (!user || !ok) throw new HttpError(401, 'Incorrect username or password.');
-  const { password_hash, ...safe } = user;
+  // Deactivated staff get the same reply as a wrong password.
+  if (!user || !ok || (user.role === 'STAFF' && !user.is_active)) throw new HttpError(401, 'Incorrect username or password.');
+  const { password_hash, is_active, ...safe } = user;
   res.json({ token: sign(user), user: safe });
 });
 

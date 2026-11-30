@@ -16,7 +16,7 @@ function errorHandler(err, req, res, next) {
 
   if (err.code === 'ER_DUP_ENTRY') {
     if (/uq_books_isbn/.test(err.message)) return res.status(409).json({ error: 'A book with this ISBN already exists.', fields: { isbn: 'This ISBN is already in the catalogue.' } });
-    if (/uq_members_email|uq_users_username/.test(err.message)) return res.status(409).json({ error: 'This email address is already in use.', fields: { email: 'Already in use.' } });
+    if (/uq_members_email|uq_staff_email|uq_users_username/.test(err.message)) return res.status(409).json({ error: 'This email address is already in use.', fields: { email: 'Already in use.' } });
     return res.status(409).json({ error: 'That record already exists.' });
   }
   const mapped = DB_ERRORS[err.code];

@@ -29,6 +29,7 @@ if (process.env.DB_SSL === 'true') {
 if (!/^[A-Za-z0-9_]+$/.test(db.database)) throw new Error('DB_NAME may only contain letters, digits and underscores.');
 
 module.exports = {
+  envFile,
   required,
   db,
   port: Number(process.env.PORT || 5000),

@@ -5,17 +5,16 @@ import { titleCase } from '../format';
 import Icon from './Icon';
 
 export default function Layout() {
-  const { user, isLibrarian, signOut } = useAuth();
+  const { user, isLibrarian, canManage, signOut } = useAuth();
   const [open, setOpen] = useState(false);
   const { pathname } = useLocation();
   useEffect(() => { setOpen(false); window.scrollTo(0, 0); }, [pathname]);
 
   const links = [
     ['/', 'Dashboard', 'dashboard'],
-    ['/books', isLibrarian ? 'Books' : 'Catalogue', 'book'],
-    ...(isLibrarian
-      ? [['/members', 'Members', 'members'], ['/signup-requests', 'Sign-up Requests', 'user'], ['/circulation', 'Issue & Return', 'swap']]
-      : [['/my-library', 'My Library', 'user']]),
+    ['/books', canManage ? 'Books' : 'Catalogue', 'book'],
+    ...(canManage ? [['/members', 'Members', 'members'], ['/circulation', 'Issue & Return', 'swap']] : [['/my-library', 'My Library', 'user']]),
+    ...(isLibrarian ? [['/signup-requests', 'Sign-up Requests', 'user'], ['/staff', 'Staff', 'staff']] : []),
     ['/explorer', 'Database Explorer', 'schema'],
     ['/playground', 'SQL Playground', 'terminal'],
   ];
